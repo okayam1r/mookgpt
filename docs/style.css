@@ -26,7 +26,9 @@ button:focus-visible { outline: 3px solid #fff3c4; outline-offset: 3px; }
 #hint { position: absolute; left: 50%; bottom: calc(8% + var(--b)); transform: translateX(-50%); display: flex; gap: 12px; align-items: center; width: max-content; max-width: calc(100% - 24px); padding: 8px 18px 8px 12px; font-size: 22px; background: var(--paper); border: 2px solid var(--ink); border-radius: 999px; pointer-events: none; }
 #hint b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #fff; background: #a62f22; }
 #hint.duck b { background: #26508c; }
+#hint.bulb b { background: #ffe07a; color: var(--ink); }
 #hint b svg { width: 20px; height: 20px; }
+#hint.bulb svg { width: 24px; height: 24px; }
 #hint.duck svg { transform: rotate(180deg); }
 
 .screen { position: absolute; inset: 0; z-index: 4; padding: calc(16px + var(--t)) calc(18px + var(--r)) calc(18px + var(--b)) calc(18px + var(--l)); }

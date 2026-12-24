@@ -81,7 +81,7 @@ function at(x, y, f, s) { ctx.save(); ctx.translate(x, y); if (s) ctx.scale(s, s
 
 /* ---------- State ---------- */
 let state = 'boot', prev = '', T = 0, last = 0;
-let best = +store.get('best') || 0, taught = store.get('taught') === '1';
+let best = +store.get('best') || 0, tipped = false, taught = store.get('taught') === '1';
 let R = null; // the current run
 function show(id, on) { $(id).hidden = !on; }
 const text = (id, s) => { const e = $(id); if (e.textContent !== s) e.textContent = s; };
@@ -92,9 +92,10 @@ function newRun() {
 }
 function start() {
   if (frames > 240 && slow / frames > .4 && maxDpr > 1) { maxDpr = maxDpr > 1.5 ? 1.5 : 1; resize(); } slow = frames = 0; // older phones trade a little sharpness for smoothness
-  R = newRun(); R.nextX = V0 * (taught ? 2.5 : 3.2);
+  R = newRun(); R.nextX = V0 * 2.5;
+  if (!tipped) { tipped = true; R.tip = 3; R.nextX = V0 * (taught ? 4.4 : 5.6); R.bulbs.push({ x: V0 * 2.4, y: 62, t: 0 }); R.nextBulb = V0 * 8.5; } // first run of a visit opens with a tip and an easy bulb
   state = 'play'; for (const i of ['title', 'over', 'pause', 'skip', 'shade']) show(i, false); $('caption').className = ''; show('hud', true); $('fact').classList.remove('on'); text('sub', ''); text('pts', '0');
-  document.activeElement && document.activeElement.blur(); setHint(taught ? '' : 'jump');
+  document.activeElement && document.activeElement.blur(); setHint(R.tip ? 'bulb' : taught ? '' : 'jump');
 }
 const score = r => Math.floor(r.d / 32) + r.bonus;
 
@@ -146,13 +147,15 @@ function step(dt) {
   r.bulbs = r.bulbs.filter(b => !b.got && b.x - r.d > -px - 60);
   for (const o of r.obs) { const x = o.x - r.d, b = o.kind.box; if (x + b[0] < x1 && x + b[1] > x0 && b[2] < y1 && b[3] > y0) { hit(o); break; } if (!o.done && x + b[1] < x0) { o.done = true; lesson(o); } }
   // first-run lessons
-  if (r.teach) { const o = r.obs.find(q => !q.done); if (o && r.count && r.teach < 3) setHint(o.x - r.d < r.v * 2.4 || o.kind.act === 'jump' ? o.kind.act : ''); }
+  if (r.tip > 0) { if ((r.tip -= dt) <= 0) setHint(''); }
+  else if (r.teach) { const o = r.obs.find(q => !q.done); if (o && r.count && r.teach < 3) setHint(o.x - r.d < r.v * 2.4 || o.kind.act === 'jump' ? o.kind.act : ''); }
   text('pts', fmt(score(r)));
 }
 function lesson() { if (!R.teach) return; if (++R.teach > 2) { R.teach = 0; taught = true; store.set('taught', '1'); setHint(''); } }
 const ARROW = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17V4M4 9.5 10 3.5l6 6"/></svg>';
+const BULB = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17.5c0-3-3.5-4-3.5-8a6.5 6.5 0 0 1 13 0c0 4-3.5 5-3.5 8zM10 21h4M10 10l2 2 2-2"/></svg>';
 let hintNow = '';
-function setHint(k) { if (k === hintNow) return; hintNow = k; show('hint', !!k); if (k) { $('hint').className = k; $('hint').innerHTML = `<b>${ARROW}</b><span>${k === 'jump' ? (coarse ? 'Tap to jump' : 'Space or up arrow to jump') : (coarse ? 'Swipe down to duck' : 'Down arrow to duck')}</span>`; } }
+function setHint(k) { if (k === hintNow) return; hintNow = k; show('hint', !!k); if (k) { $('hint').className = k; $('hint').innerHTML = `<b>${k === 'bulb' ? BULB : ARROW}</b><span>${k === 'bulb' ? 'Collect the lightbulbs' : k === 'jump' ? (coarse ? 'Tap to jump' : 'Space or up arrow to jump') : (coarse ? 'Swipe down to duck' : 'Down arrow to duck')}</span>`; } }
 
 function collect(b, x) {
   const r = R; r.bonus += BULB_PTS; r.facts++; r.factT = FACT_T; const f = $('fact'); f.textContent = nextFact(); f.classList.add('on'); text('sub', `${r.facts} ${r.facts === 1 ? 'fact' : 'facts'}`); blip('bulb');
@@ -208,13 +211,14 @@ function crowd(t) {
 /* ---------- Intro ---------- */
 const SCENES = [[0, 3, 'The year is 1503. There is no Google.', 'mid'], [3, 5.6, 'The people have questions.', ''], [5.6, 9.2, 'They traveled great distances to seek the wisdom of one man.', ''], [9.2, 11.8, 'MookGPT.', 'big'], [11.8, 15.2, 'But his wisdom is scattered across the land. Collect it.', '']];
 let IT = 0, scene = -1;
-function beginIntro() { state = 'intro'; show('shade', true); IT = 0; scene = -1; show('skip', true); }
-function endIntro() { store.set('seen', '1'); $('caption').className = ''; show('skip', false); show('shade', false); title(); }
+function beginIntro() { state = 'intro'; show('shade', true); IT = 0; scene = -1; }
+function endIntro() { store.set('seen', '1'); $('caption').className = ''; show('skip', false); show('shade', false); title(); swallow = performance.now(); }
 function drawIntro(dt) {
   IT += dt; if (IT >= 15.2) { endIntro(); return drawTitleBack(); }
   const n = SCENES.findIndex(s => IT < s[1]), s = SCENES[n], t = IT - s[0], len = s[1] - s[0], q = $('caption');
   if (n !== scene) { scene = n; q.className = s[3]; q.textContent = s[2]; void q.offsetWidth; q.classList.add('on'); }
   if (t > len - .4) q.classList.remove('on');
+  show('skip', sound && IT > .8 && !(ac && ac.state === 'running'));
   if (n === 0) { ctx.fillStyle = '#070403'; ctx.fillRect(0, 0, W, H); }
   if (n === 1) sunrise(t, len); if (n === 2) gathering(t); if (n === 3) reveal(t); if (n === 4) scatter(t);
   const d = Math.max(1 - t / .5, 1 - (len - t) / .35); if (n && d > 0 && !(n === 4 && t < .5)) { ctx.fillStyle = `rgba(7,4,3,${clamp(d, 0, 1)})`; ctx.fillRect(0, 0, W, H); }
@@ -261,19 +265,19 @@ let titleKey = '';
 function paintTitle() { const c = $('portrait'), w = c.clientWidth, h = c.clientHeight; if (!w || titleKey === w + 'x' + h) return; titleKey = w + 'x' + h; const k = Math.min(devicePixelRatio || 1, 3); c.width = w * k; c.height = h * k; const q = c.getContext('2d'), m = w * .035; q.scale(k, k); drawFramed(q, m, m * .7, w - 2 * m, h - 2.2 * m); }
 function drawTitleBack() { backdrop(T * 18, T); }
 
-/* ---------- Sound: a small lute, off until asked ---------- */
-let ac, master, sound = store.get('sound') === '1', beat = 0, nextNote = 0;
+/* ---------- Sound: a small lute, on by default. Browsers hold it back until the first tap or key ---------- */
+let ac, master, sound = store.get('sound') !== '0', beat = 0, nextNote = 0;
 const TUNE = [62, 0, 65, 67, 69, 0, 70, 69, 67, 0, 64, 60, 62, 64, 65, 0, 62, 0, 65, 67, 69, 0, 70, 69, 67, 65, 64, 61, 62, 0, 62, 0], BASS = [50, 53, 48, 45, 50, 53, 45, 50];
 const hz = n => 440 * Math.pow(2, (n - 69) / 12);
 function tone(f, at0, len, vol, type, to) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type || 'triangle'; o.frequency.setValueAtTime(f, at0); if (to) o.frequency.exponentialRampToValueAtTime(to, at0 + len); g.gain.setValueAtTime(0, at0); g.gain.linearRampToValueAtTime(vol, at0 + .008); g.gain.exponentialRampToValueAtTime(.0008, at0 + len); o.connect(g).connect(master); o.start(at0); o.stop(at0 + len + .02); }
-function wake() { if (!sound) return; try { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = .5; master.connect(ac.destination); } if (ac.state !== 'running') ac.resume(); } catch (e) { sound = false; } }
+function wake() { if (!sound) return; try { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = .85; const lim = ac.createDynamicsCompressor(); master.connect(lim).connect(ac.destination); } if (ac.state !== 'running') ac.resume(); } catch (e) { sound = false; } }
 function music() { if (!sound || !ac || ac.state !== 'running') return; if (state !== 'play' && state !== 'title' && state !== 'intro') { nextNote = 0; return; } if (nextNote < ac.currentTime) nextNote = ac.currentTime + .05; while (nextNote < ac.currentTime + .15) { const d = state === 'play' ? lerp(.21, .165, (R.v - V0) / (V1 - V0)) : .27, n = TUNE[beat % 32]; if (n) { tone(hz(n), nextNote, .5, .13); tone(hz(n) * 2, nextNote, .2, .035, 'sine'); } if (beat % 4 === 0) tone(hz(BASS[(beat >> 2) % 8]), nextNote, .8, .13); beat++; nextNote += d; } }
 function blip(k) { if (!sound || !ac || ac.state !== 'running') return; const t = ac.currentTime; ({ jump: () => tone(300, t, .16, .16, 'triangle', 560), duck: () => tone(330, t, .14, .13, 'triangle', 190), bulb: () => [74, 78, 81, 86].forEach((n, i) => tone(hz(n), t + i * .055, .35, .15, 'sine')), hit: () => tone(240, t, .35, .25, 'sawtooth', 70), thud: () => tone(110, t, .25, .5, 'sine', 40), tick: () => tone(2300, t, .06, .08, 'sine'), cheer: () => [62, 66, 69, 74, 69, 74].forEach((n, i) => tone(hz(n), t + i * .11, .4, .17)), aww: () => [65, 64, 61, 58].forEach((n, i) => tone(hz(n), t + i * .22, .5, .15)) })[k](); }
 function paintSound() { $('sound').setAttribute('aria-pressed', sound); $('sound').setAttribute('aria-label', sound ? 'Turn sound off' : 'Turn sound on'); $('sound').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#2a1810" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5v5h4l5 4.5V5L7 9.5z" fill="#2a1810"/>${sound ? '<path d="M15.5 9a4 4 0 0 1 0 6M18.5 6a8.5 8.5 0 0 1 0 12"/>' : '<path d="m16 9.5 5.5 5.5M21.5 9.5 16 15"/>'}</svg>`; }
 
 /* ---------- Input ---------- */
 let press = null;
-function primary() { wake(); if (state === 'intro') { endIntro(); swallow = performance.now(); return true; } if (state === 'pause') { resume(); return true; } return false; }
+function primary() { wake(); if (state === 'intro') return true; /* the intro always plays through */ if (state === 'pause') { resume(); return true; } return false; }
 let swallow = -1e9;
 addEventListener('pointerdown', e => {
   if (e.target.closest('button')) { wake(); return; } if (e.button > 0) return; if (primary()) return; if (state !== 'play') return;
@@ -282,7 +286,8 @@ addEventListener('pointerdown', e => {
 });
 addEventListener('pointermove', e => { const p = press; if (!p || p.id !== e.pointerId || p.ducked) return; const dy = e.clientY - p.y; if (dy > 16 && dy > Math.abs(e.clientX - p.x) * .8) { clearTimeout(p.timer); p.ducked = true; if (p.jumpAt && performance.now() - p.jumpAt < 90 && R && state === 'play') { R.jt = -1; R.y = 0; } p.done = true; duck(true); } });
 function lift(e) { const p = press; if (!p || p.id !== e.pointerId) return; clearTimeout(p.timer); if (!p.done && e.type === 'pointerup') jump(); if (R) R.held = false; press = null; }
-addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+addEventListener('pointerup', lift); for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, wake); // phones only unlock audio when the finger lifts
+ addEventListener('pointercancel', lift);
 addEventListener('keydown', e => {
   const up = e.code === 'Space' || e.code === 'ArrowUp', dn = e.code === 'ArrowDown'; if (!up && !dn && e.code !== 'Enter' && e.code !== 'Escape') return;
   const onBtn = document.activeElement && document.activeElement.tagName === 'BUTTON'; if (e.repeat) { if (up || dn) e.preventDefault(); return; }
