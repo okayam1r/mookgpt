@@ -1,5 +1,5 @@
 // Redraws preview.jpg and the icons from art.js. Run: node tools/make-images.js
-const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), S = path.join(__dirname, '../site/');
+const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), S = path.join(__dirname, '../docs/');
 (async () => { const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1200, height: 630 } }); const font = f => fs.readFileSync(S + f).toString('base64');
   await p.setContent(`<style>@font-face{font-family:Fell;src:url(data:font/woff2;base64,${font('fell.woff2')})}@font-face{font-family:Num;src:url(data:font/woff2;base64,${font('numerals.woff2')})}body{margin:0}</style><canvas id=c width=1200 height=630></canvas>`);
   await p.addScriptTag({ content: fs.readFileSync(S + 'art.js', 'utf8') });

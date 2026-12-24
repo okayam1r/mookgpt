@@ -71,7 +71,7 @@ dt { font-size: 15px; line-height: 1.1; } dd { font-size: 34px; line-height: 1.1
 }
 @media (orientation: landscape) and (min-height: 621px) { #title { flex-direction: row; gap: 60px; } #portrait { width: auto; height: min(74vh, 640px); } #over { align-items: flex-start; } }
 @media (prefers-reduced-motion: reduce) { .panel { animation: none; } #fact, #caption { transition: none; } }
-/* The host's badge owns the bottom-right 201x64 corner, so our own words stay out of it. */
+/* Keep our own words out of the bottom-right corner, where some hosts place a badge. */
 @media (orientation: landscape) and (max-height: 620px) { #skip { right: auto; left: calc(18px + var(--l)); bottom: calc(10px + var(--b)); } }
 @media (orientation: landscape) and (max-width: 660px) { #hint { left: calc(12px + var(--l)); transform: none; } }
 @media (orientation: portrait) and (max-height: 700px) { #hint { bottom: calc(70px + var(--b)); } }
