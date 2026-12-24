@@ -22,7 +22,7 @@ button:focus-visible { outline: 3px solid #fff3c4; outline-offset: 3px; }
 #caption.on { opacity: 1; }
 #caption.mid { top: 50%; transform: translateY(-50%); }
 #caption.big { font-size: clamp(56px, 17vmin, 104px); }
-#skip { position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(20px + var(--b)); text-align: center; font-size: 17px; color: #fdf0cc; text-shadow: 0 1px 3px #000; pointer-events: none; }
+#skip { position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(76px + var(--b)); text-align: center; font-size: 17px; color: #fdf0cc; text-shadow: 0 1px 3px #000; pointer-events: none; }
 #hint { position: absolute; left: 50%; bottom: calc(8% + var(--b)); transform: translateX(-50%); display: flex; gap: 12px; align-items: center; width: max-content; max-width: calc(100% - 24px); padding: 8px 18px 8px 12px; font-size: 22px; background: var(--paper); border: 2px solid var(--ink); border-radius: 999px; pointer-events: none; }
 #hint b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #fff; background: #a62f22; }
 #hint.duck b { background: #26508c; }
@@ -71,3 +71,8 @@ dt { font-size: 15px; line-height: 1.1; } dd { font-size: 34px; line-height: 1.1
 }
 @media (orientation: landscape) and (min-height: 621px) { #title { flex-direction: row; gap: 60px; } #portrait { width: auto; height: min(74vh, 640px); } #over { align-items: flex-start; } }
 @media (prefers-reduced-motion: reduce) { .panel { animation: none; } #fact, #caption { transition: none; } }
+/* The host's badge owns the bottom-right 201x64 corner, so our own words stay out of it. */
+@media (orientation: landscape) and (max-height: 620px) { #skip { right: auto; left: calc(18px + var(--l)); bottom: calc(10px + var(--b)); } }
+@media (orientation: landscape) and (max-width: 660px) { #hint { left: calc(12px + var(--l)); transform: none; } }
+@media (orientation: portrait) and (max-height: 700px) { #hint { bottom: calc(70px + var(--b)); } }
+@media (orientation: portrait) and (max-height: 520px) { #title { justify-content: flex-start; padding-top: calc(12px + var(--t)); gap: 6px; } #portrait { width: min(56vw, 25vh); } #begin { min-height: 46px; } }
