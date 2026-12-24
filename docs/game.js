@@ -212,7 +212,7 @@ function crowd(t) {
 const SCENES = [[0, 3, 'The year is 1503. There is no Google.', 'mid'], [3, 5.6, 'The people have questions.', ''], [5.6, 9.2, 'They traveled great distances to seek the wisdom of one man.', ''], [9.2, 11.8, 'MookGPT.', 'big'], [11.8, 15.2, 'But his wisdom is scattered across the land. Collect it.', '']];
 let IT = 0, scene = -1;
 function beginIntro() { state = 'intro'; show('shade', true); IT = 0; scene = -1; }
-function endIntro() { store.set('seen', '1'); $('caption').className = ''; show('skip', false); show('shade', false); title(); swallow = performance.now(); }
+function endIntro() { $('caption').className = ''; show('skip', false); show('shade', false); title(); swallow = performance.now(); }
 function drawIntro(dt) {
   IT += dt; if (IT >= 15.2) { endIntro(); return drawTitleBack(); }
   const n = SCENES.findIndex(s => IT < s[1]), s = SCENES[n], t = IT - s[0], len = s[1] - s[0], q = $('caption');
@@ -319,7 +319,7 @@ function frame(now) {
 }
 turned = innerWidth > innerHeight ? 'l' : 'p'; paintSound(); resize();
 const fonts = document.fonts && document.fonts.load ? Promise.race([document.fonts.load('40px Fell'), new Promise(r => setTimeout(r, 1500))]) : Promise.resolve();
-fonts.catch(() => {}).then(() => { if (store.get('seen') === '1') title(); else beginIntro(); requestAnimationFrame(frame); });
+fonts.catch(() => {}).then(() => { beginIntro(); requestAnimationFrame(frame); });
 // Hooks used only by the automated play-tests.
 window.__mook = { get run() { return R; }, get state() { return state; }, set state(s) { state = s; }, get view() { return { W, H, S, gy, px }; }, KINDS, step, start, jump, duck, hit, FACTS, intro(t) { IT = t; } };
 })();
