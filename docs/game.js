@@ -24,7 +24,7 @@ const FACTS = [
 ];
 
 /* ---------- Tuning. Distances are in world units; Mook is about 125 tall. ---------- */
-const V0 = 320, V1 = 550, RAMP = 75;           // speed: start, limit, seconds to get most of the way
+const V0 = 330, V1 = 720, RAMP = 60;           // speed: start, limit, seconds to get most of the way
 const JUMP_T = .72, JUMP_H = 135, DUCK_T = .8; // every jump is identical
 const BULB_PTS = 50, FACT_T = 4;
 const KINDS = {
@@ -120,7 +120,7 @@ function spawn() {
   }
   r.chainN = act === r.chain ? r.chainN + 1 : 1; r.chain = act; r.count++; r.lastX = x;
   if (r.count > 5 && !r.justPaired && Math.random() < .12 + k * .6) { r.pair = Math.random() < .8 ? (act === 'jump' ? 'duck' : 'jump') : act; gap = (r.pair === 'jump' && act === 'jump' ? 1.2 : 1.02) - .1 * k + Math.random() * .2; r.justPaired = true; }
-  else { gap = lerp(1.95, 1.3, k) + Math.random() * lerp(.7, .45, k); r.justPaired = false; }
+  else { gap = lerp(1.95, 1.12, k) + Math.random() * lerp(.7, .45, k); r.justPaired = false; }
   if (r.count < 3) gap = 2.3;
   r.nextX = x + gap * r.v + (kind.box[1] - 20);
 }
@@ -271,7 +271,7 @@ const TUNE = [62, 0, 65, 67, 69, 0, 70, 69, 67, 0, 64, 60, 62, 64, 65, 0, 62, 0,
 const hz = n => 440 * Math.pow(2, (n - 69) / 12);
 function tone(f, at0, len, vol, type, to) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type || 'triangle'; o.frequency.setValueAtTime(f, at0); if (to) o.frequency.exponentialRampToValueAtTime(to, at0 + len); g.gain.setValueAtTime(0, at0); g.gain.linearRampToValueAtTime(vol, at0 + .008); g.gain.exponentialRampToValueAtTime(.0008, at0 + len); o.connect(g).connect(master); o.start(at0); o.stop(at0 + len + .02); }
 function wake() { if (!sound) return; try { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = .85; const lim = ac.createDynamicsCompressor(); master.connect(lim).connect(ac.destination); } if (ac.state !== 'running') ac.resume(); } catch (e) { sound = false; } }
-function music() { if (!sound || !ac || ac.state !== 'running') return; if (state !== 'play' && state !== 'title' && state !== 'intro') { nextNote = 0; return; } if (nextNote < ac.currentTime) nextNote = ac.currentTime + .05; while (nextNote < ac.currentTime + .15) { const d = state === 'play' ? lerp(.21, .165, (R.v - V0) / (V1 - V0)) : .27, n = TUNE[beat % 32]; if (n) { tone(hz(n), nextNote, .5, .13); tone(hz(n) * 2, nextNote, .2, .035, 'sine'); } if (beat % 4 === 0) tone(hz(BASS[(beat >> 2) % 8]), nextNote, .8, .13); beat++; nextNote += d; } }
+function music() { if (!sound || !ac || ac.state !== 'running') return; if (state !== 'play' && state !== 'title' && state !== 'intro') { nextNote = 0; return; } if (nextNote < ac.currentTime) nextNote = ac.currentTime + .05; while (nextNote < ac.currentTime + .15) { const d = state === 'play' ? lerp(.21, .14, (R.v - V0) / (V1 - V0)) : .27, n = TUNE[beat % 32]; if (n) { tone(hz(n), nextNote, .5, .13); tone(hz(n) * 2, nextNote, .2, .035, 'sine'); } if (beat % 4 === 0) tone(hz(BASS[(beat >> 2) % 8]), nextNote, .8, .13); beat++; nextNote += d; } }
 function blip(k) { if (!sound || !ac || ac.state !== 'running') return; const t = ac.currentTime; ({ jump: () => tone(300, t, .16, .16, 'triangle', 560), duck: () => tone(330, t, .14, .13, 'triangle', 190), bulb: () => [74, 78, 81, 86].forEach((n, i) => tone(hz(n), t + i * .055, .35, .15, 'sine')), hit: () => tone(240, t, .35, .25, 'sawtooth', 70), thud: () => tone(110, t, .25, .5, 'sine', 40), tick: () => tone(2300, t, .06, .08, 'sine'), cheer: () => [62, 66, 69, 74, 69, 74].forEach((n, i) => tone(hz(n), t + i * .11, .4, .17)), aww: () => [65, 64, 61, 58].forEach((n, i) => tone(hz(n), t + i * .22, .5, .15)) })[k](); }
 function paintSound() { $('sound').setAttribute('aria-pressed', sound); $('sound').setAttribute('aria-label', sound ? 'Turn sound off' : 'Turn sound on'); $('sound').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#2a1810" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5v5h4l5 4.5V5L7 9.5z" fill="#2a1810"/>${sound ? '<path d="M15.5 9a4 4 0 0 1 0 6M18.5 6a8.5 8.5 0 0 1 0 12"/>' : '<path d="m16 9.5 5.5 5.5M21.5 9.5 16 15"/>'}</svg>`; }
 
