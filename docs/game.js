@@ -54,7 +54,7 @@ function nextFact() {
 /* ---------- Players. Scores live on this device only: one line per name, best run counts. ---------- */
 /* Address of the shared scoreboard (Firebase Realtime Database). Empty means scores stay on this device.
    It is public by design; what visitors may do with it is limited by database/rules.json. */
-const CLOUD = '' || (location.hostname === 'localhost' && store.get('cloud')) || '';
+const CLOUD = location.hostname === 'localhost' ? store.get('cloud') || '' : 'https://mookgpt-default-rtdb.firebaseio.com'; // local copies never post to the real board
 const RUDE = atob('ZnVjayBzaGl0IGN1bnQgbmlnZyBmYWdnIGtpa2Ugc3BpYyBiaXRjaCB3aG9yZSBzbHV0IHJhcGUgbmF6aSBoaXRsZXIgcGVuaXMgdmFnaW5hIGRpY2sgY29jayBwdXNzeSBwb3JuIHJldGFyZA==').split(' '), rude = n => { const q = n.toLowerCase().replace(/[013457@$!]/g, c => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' })[c]).replace(/[^a-z]/g, ''); return RUDE.some(w => q.includes(w)); };
 let ids = {}, sent = {}, world = null; // world: the shared top 50, once loaded
 try { ids = JSON.parse(store.get('ids') || '{}'); sent = JSON.parse(store.get('sent') || '{}'); } catch (e) {}
