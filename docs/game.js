@@ -51,6 +51,23 @@ function nextFact() {
   lastFact = deck.pop(); store.set('deck', JSON.stringify(deck)); return FACTS[lastFact];
 }
 
+/* ---------- Players. Scores live on this device only: one line per name, best run counts. ---------- */
+let player = store.get('name') || '', board = [];
+try { board = JSON.parse(store.get('board') || '[]').filter(r => r && typeof r.n === 'string' && r.s >= 0); } catch (e) {}
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+function record(n, s) { const r = board.find(q => same(q.n, n)); if (!r) board.push({ n, s }); else if (s > r.s) r.s = s; board.sort((a, b) => b.s - a.s); board = board.filter((r, i) => i < 50 || same(r.n, n)); store.set('board', JSON.stringify(board)); }
+function begin() {
+  const n = $('name').value.replace(/\s+/g, ' ').trim().slice(0, 12);
+  if (!n) { text('best0', 'Type your name to begin.'); $('name').focus(); return; }
+  player = n; store.set('name', n); if (!board.length && best) record(n, best); wake(); start(); scrollTo(0, 0);
+}
+function drawBoard() { // sits on the grass in portrait, above the villagers in landscape
+  const e = $('board'), tall = H > W * .9, h = cv.clientHeight, top = tall ? (gy + 50) * S : 10, room = (tall ? h - 10 : (gy - 150) * S) - top;
+  e.style.cssText = tall ? `top:${top}px;left:50%;width:min(92%,400px);transform:translateX(-50%);animation:none` : `top:calc(${top}px + var(--t));left:calc(12px + var(--l));width:min(42%,400px)`;
+  const n = clamp(Math.floor((room - 46) / 24), 2, 5), me = board.findIndex(r => same(r.n, player)), list = board.slice(0, n).map((r, i) => [i, r]); if (me >= n) list[n - 1] = [me, board[me]];
+  $('rows').replaceChildren(...list.map(([i, r]) => { const li = document.createElement('li'); if (i === me) li.className = 'me'; for (const [t, v] of [['b', i + 1], ['span', r.n], ['i', fmt(r.s)]]) { const q = document.createElement(t); q.textContent = v; q.style.fontStyle = 'normal'; li.append(q); } return li; }));
+}
+
 /* ---------- View and painted layers ---------- */
 let maxDpr = 2, slow = 0, frames = 0, W, H, S, dpr, gy, px, L = {}, layerKey = '';
 function layer(w, h, paint, k) { const e = document.createElement('canvas'), s = S * dpr * (k || 1); e.width = Math.round(w * s); e.height = Math.round(h * s); const q = e.getContext('2d'); q.scale(e.width / w, e.height / h); paint(q, w, h); return { e, w, h }; }
@@ -66,7 +83,7 @@ function resize() {
   if (key !== layerKey) { layerKey = key; L.cloud = layer(1500, 420, paintClouds, .6); L.far = layer(1100, 380, paintFar, .7); L.hills = layer(1500, 320, paintHills, .8); L.town = layer(1500, 250, paintVillage); }
   L.sky = layer(W, gy + 4, (c, a, b) => paintSky(c, a, b, gy), .6);
   L.ground = layer(1200, Math.max(60, H - gy + 18), paintGround);
-  if (state === 'title') paintTitle();
+  if (state === 'title') paintTitle(); if (state === 'over') drawBoard();
 }
 function strip(l, x, y) { // tile a layer across the view, snapped to device pixels
   const s = S * dpr, w = l.w; x = -(((x % w) + w) % w); for (; x < W; x += w) if (x + w > 0) ctx.drawImage(l.e, Math.round(x * s) / s, y, w + .6, l.h);
@@ -163,7 +180,7 @@ function collect(b, x) {
 }
 function hit(o) {
   const r = R; r.dead = 0; r.dv = r.v; r.hit = o; r.y0 = r.y; r.jt = -1; r.dt = 0; setHint(''); blip('hit'); try { navigator.vibrate && navigator.vibrate(60); } catch (e) {}
-  const s = r.final = score(r); r.isBest = s > best; r.good = s >= 400 || (r.isBest && s >= 200); if (r.isBest) { best = s; store.set('best', s); }
+  const s = r.final = score(r); const mine = board.find(q => same(q.n, player)); r.isBest = s > (mine ? mine.s : 0); r.good = s >= 400 || (r.isBest && s >= 200); if (s > best) { best = s; store.set('best', s); } record(player, s); r.mine = board.find(q => same(q.n, player)).s;
 }
 function fall(dt) { // the stumble, the glasses, then the verdict
   const r = R, t = r.dead; r.y = r.y0 * Math.max(0, 1 - t / .4);
@@ -174,8 +191,8 @@ function fall(dt) { // the stumble, the glasses, then the verdict
   if (state === 'play') state = 'dying';
 }
 function gameOver() {
-  state = 'over'; R.overT = 0; $('fact').classList.remove('on'); show('hud', false); show('over', true);
-  text('oScore', fmt(R.final)); text('oBest', fmt(best)); text('oFacts', String(R.facts)); blip(R.good ? 'cheer' : 'aww'); $('again').focus({ preventScroll: true });
+  state = 'over'; R.overT = 0; $('fact').classList.remove('on'); show('hud', false); show('over', true); drawBoard();
+  text('oScore', fmt(R.final)); text('oBest', fmt(R.mine)); text('oFacts', String(R.facts)); blip(R.good ? 'cheer' : 'aww'); $('again').focus({ preventScroll: true });
 }
 
 /* ---------- Drawing the run ---------- */
@@ -260,7 +277,7 @@ function scatter(t) {
 }
 
 /* ---------- Title ---------- */
-function title() { state = 'title'; show('title', true); show('hud', false); show('over', false); text('best0', best ? `Best score: ${fmt(best)}` : ''); paintTitle(); }
+function title() { state = 'title'; show('title', true); show('hud', false); show('over', false); text('best0', best ? `Best score: ${fmt(best)}` : ''); $('name').value = player; paintTitle(); }
 let titleKey = '';
 function paintTitle() { const c = $('portrait'), w = c.clientWidth, h = c.clientHeight; if (!w || titleKey === w + 'x' + h) return; titleKey = w + 'x' + h; const k = Math.min(devicePixelRatio || 1, 3); c.width = w * k; c.height = h * k; const q = c.getContext('2d'), m = w * .035; q.scale(k, k); drawFramed(q, m, m * .7, w - 2 * m, h - 2.2 * m); }
 function drawTitleBack() { backdrop(T * 18, T); }
@@ -289,15 +306,16 @@ function lift(e) { const p = press; if (!p || p.id !== e.pointerId) return; clea
 addEventListener('pointerup', lift); for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, wake); // phones only unlock audio when the finger lifts
  addEventListener('pointercancel', lift);
 addEventListener('keydown', e => {
+  if (e.target === $('name')) return; // typing, not playing
   const up = e.code === 'Space' || e.code === 'ArrowUp', dn = e.code === 'ArrowDown'; if (!up && !dn && e.code !== 'Enter' && e.code !== 'Escape') return;
   const onBtn = document.activeElement && document.activeElement.tagName === 'BUTTON'; if (e.repeat) { if (up || dn) e.preventDefault(); return; }
   if (state === 'play') { if (onBtn && e.code !== 'ArrowUp' && !dn) document.activeElement.blur(); e.preventDefault(); wake(); if (up) jump(); if (dn) duck(true); if (e.code === 'Escape') pause(); return; }
-  if (onBtn && (e.code === 'Space' || e.code === 'Enter')) return; e.preventDefault(); if (primary()) return; if (dn || e.code === 'Escape') return; if (state === 'title' || state === 'over') start();
+  if (onBtn && (e.code === 'Space' || e.code === 'Enter')) return; e.preventDefault(); if (primary()) return; if (dn || e.code === 'Escape') return; if (state === 'title') begin(); else if (state === 'over') start();
 });
 addEventListener('keyup', e => { if (e.code === 'ArrowDown' && R) R.held = false; });
-for (const ev of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(ev, e => e.preventDefault());
+for (const ev of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(ev, e => { if (e.target !== $('name')) e.preventDefault(); });
 document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
-$('begin').onclick = () => { if (performance.now() - swallow > 350) { wake(); start(); } }; $('again').onclick = () => { wake(); start(); };
+$('who').onsubmit = e => { e.preventDefault(); if (performance.now() - swallow > 350) begin(); }; $('change').onclick = () => { title(); $('name').focus(); $('name').select(); }; $('again').onclick = () => { wake(); start(); };
 $('sound').onclick = () => { sound = !sound; store.set('sound', sound ? '1' : '0'); if (sound) wake(); else if (ac) ac.suspend(); paintSound(); $('sound').blur(); };
 $('share').onclick = async () => {
   const n = R.facts, data = { title: 'MookGPT', text: `I scored ${fmt(R.final)} and collected ${n} ${n === 1 ? 'fact' : 'facts'} before MookGPT reached his message limit.`, url: 'https://mookgpt.com' };
@@ -308,7 +326,7 @@ let toastT; function toast(s) { text('toast', s); show('toast', true); clearTime
 function pause() { if (state === 'play') { state = 'pause'; show('pause', true); R.held = false; press = null; } }
 function resume() { state = 'play'; show('pause', false); last = 0; }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); if (ac) ac.suspend(); } else { last = 0; if (sound && ac) ac.resume(); } });
-let rz, turned = ''; addEventListener('resize', () => { const o = innerWidth > innerHeight ? 'l' : 'p'; if (o !== turned) { turned = o; pause(); } clearTimeout(rz); rz = setTimeout(resize, 60); });
+let rz, turned = ''; addEventListener('resize', () => { const o = innerWidth; /* width only: a closing keyboard is not a rotation */ if (o !== turned) { turned = o; pause(); } clearTimeout(rz); rz = setTimeout(resize, 60); });
 
 /* ---------- Loop ---------- */
 function frame(now) {
@@ -317,7 +335,7 @@ function frame(now) {
   if (state === 'intro') drawIntro(dt); else if (state === 'title') drawTitleBack();
   else if (R) { if (state !== 'pause') step(dt); if (state === 'over') R.overT += dt; if (R.hit && state === 'dying') setHint(''); drawRun(T); }
 }
-turned = innerWidth > innerHeight ? 'l' : 'p'; paintSound(); resize();
+turned = innerWidth; paintSound(); resize();
 const fonts = document.fonts && document.fonts.load ? Promise.race([document.fonts.load('40px Fell'), new Promise(r => setTimeout(r, 1500))]) : Promise.resolve();
 fonts.catch(() => {}).then(() => { beginIntro(); requestAnimationFrame(frame); });
 // Hooks used only by the automated play-tests.
