@@ -52,6 +52,25 @@ function nextFact() {
 }
 
 /* ---------- Players. Scores live on this device only: one line per name, best run counts. ---------- */
+/* Address of the shared scoreboard (Firebase Realtime Database). Empty means scores stay on this device.
+   It is public by design; what visitors may do with it is limited by database/rules.json. */
+const CLOUD = '' || (location.hostname === 'localhost' && store.get('cloud')) || '';
+const RUDE = atob('ZnVjayBzaGl0IGN1bnQgbmlnZyBmYWdnIGtpa2Ugc3BpYyBiaXRjaCB3aG9yZSBzbHV0IHJhcGUgbmF6aSBoaXRsZXIgcGVuaXMgdmFnaW5hIGRpY2sgY29jayBwdXNzeSBwb3JuIHJldGFyZA==').split(' '), rude = n => { const q = n.toLowerCase().replace(/[013457@$!]/g, c => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' })[c]).replace(/[^a-z]/g, ''); return RUDE.some(w => q.includes(w)); };
+let ids = {}, sent = {}, world = null; // world: the shared top 50, once loaded
+try { ids = JSON.parse(store.get('ids') || '{}'); sent = JSON.parse(store.get('sent') || '{}'); } catch (e) {}
+function myId() { const k = '~' + player.toLowerCase(); if (!ids[k]) { ids[k] = Array.from(crypto.getRandomValues(new Uint8Array(20)), v => 'abcdefghijklmnopqrstuvwxyz012345'[v & 31]).join(''); store.set('ids', JSON.stringify(ids)); } return ids[k]; }
+async function call(path, opt) { const c = new AbortController(), t = setTimeout(() => c.abort(), 6000); try { const r = await fetch(CLOUD + path, { ...opt, signal: c.signal }); if (!r.ok) throw r.status; return await r.json(); } finally { clearTimeout(t); } }
+async function loadWorld() {
+  if (!CLOUD) return;
+  try { const d = await call('/scores.json?orderBy=%22s%22&limitToLast=50') || {}; world = Object.entries(d).filter(([, r]) => r && typeof r.n === 'string' && r.s > 0 && !rude(r.n)).map(([id, r]) => ({ id, n: r.n.replace(/\p{C}/gu, '').slice(0, 12) || '?', s: r.s })).sort((a, b) => b.s - a.s); } catch (e) {}
+  if (state === 'over') drawBoard();
+}
+async function sendScore() { // sends this player's best, including one that failed to send earlier
+  const mine = board.find(r => same(r.n, player)); if (!CLOUD || !mine || !mine.s) return;
+  const id = myId();
+  if (mine.s > (sent[id] || 0)) try { await call(`/scores/${id}.json`, { method: 'PUT', body: JSON.stringify({ n: mine.n, s: Math.min(mine.s, 100000), t: { '.sv': 'timestamp' } }) }); sent[id] = mine.s; store.set('sent', JSON.stringify(sent)); } catch (e) {}
+  loadWorld();
+}
 let player = store.get('name') || '', board = [];
 try { board = JSON.parse(store.get('board') || '[]').filter(r => r && typeof r.n === 'string' && r.s >= 0); } catch (e) {}
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -59,13 +78,17 @@ function record(n, s) { const r = board.find(q => same(q.n, n)); if (!r) board.p
 function begin() {
   const n = $('name').value.replace(/\s+/g, ' ').trim().slice(0, 12);
   if (!n) { text('best0', 'Type your name to begin.'); $('name').focus(); return; }
+  if (CLOUD && rude(n)) { text('best0', 'Please choose another name.'); $('name').focus(); return; }
   player = n; store.set('name', n); if (!board.length && best) record(n, best); wake(); start(); scrollTo(0, 0);
 }
 function drawBoard() { // sits on the grass in portrait, above the villagers in landscape
   const e = $('board'), tall = H > W * .9, h = cv.clientHeight, top = tall ? (gy + 50) * S : 10, room = (tall ? h - 10 : (gy - 150) * S) - top;
   e.style.cssText = tall ? `top:${top}px;left:50%;width:min(92%,400px);transform:translateX(-50%);animation:none` : `top:calc(${top}px + var(--t));left:calc(12px + var(--l));width:min(42%,400px)`;
-  const n = clamp(Math.floor((room - 46) / 24), 2, 5), me = board.findIndex(r => same(r.n, player)), list = board.slice(0, n).map((r, i) => [i, r]); if (me >= n) list[n - 1] = [me, board[me]];
-  $('rows').replaceChildren(...list.map(([i, r]) => { const li = document.createElement('li'); if (i === me) li.className = 'me'; for (const [t, v] of [['b', i + 1], ['span', r.n], ['i', fmt(r.s)]]) { const q = document.createElement(t); q.textContent = v; q.style.fontStyle = 'normal'; li.append(q); } return li; }));
+  const n = clamp(Math.floor((room - 46) / 24), 2, 5), own = board.find(r => same(r.n, player));
+  let all = board, me = board.indexOf(own); $('where').textContent = world ? 'everyone' : 'on this device';
+  if (world) { const id = own && myId(); all = world.filter(r => r.id !== id); if (own) { me = all.findIndex(r => r.s < own.s); if (me < 0) me = all.length; all.splice(me, 0, own); } }
+  const list = all.slice(0, n).map((r, i) => [i, r]); if (me >= n) list[n - 1] = [me, own];
+  $('rows').replaceChildren(...list.map(([i, r]) => { const li = document.createElement('li'); if (i === me) li.className = 'me'; for (const [t, v] of [['b', world && i >= 50 ? '50+' : i + 1], ['span', r.n], ['i', fmt(r.s)]]) { const q = document.createElement(t); q.textContent = v; q.style.fontStyle = 'normal'; li.append(q); } return li; }));
 }
 
 /* ---------- View and painted layers ---------- */
@@ -191,7 +214,7 @@ function fall(dt) { // the stumble, the glasses, then the verdict
   if (state === 'play') state = 'dying';
 }
 function gameOver() {
-  state = 'over'; R.overT = 0; $('fact').classList.remove('on'); show('hud', false); show('over', true); drawBoard();
+  state = 'over'; R.overT = 0; $('fact').classList.remove('on'); show('hud', false); show('over', true); drawBoard(); sendScore();
   text('oScore', fmt(R.final)); text('oBest', fmt(R.mine)); text('oFacts', String(R.facts)); blip(R.good ? 'cheer' : 'aww'); $('again').focus({ preventScroll: true });
 }
 
@@ -277,7 +300,7 @@ function scatter(t) {
 }
 
 /* ---------- Title ---------- */
-function title() { state = 'title'; show('title', true); show('hud', false); show('over', false); text('best0', best ? `Best score: ${fmt(best)}` : ''); $('name').value = player; paintTitle(); }
+function title() { state = 'title'; show('title', true); show('hud', false); show('over', false); text('best0', best ? `Best score: ${fmt(best)}` : ''); $('name').value = player; if (CLOUD) text('who0', 'Your name, shown to all players'); paintTitle(); loadWorld(); }
 let titleKey = '';
 function paintTitle() { const c = $('portrait'), w = c.clientWidth, h = c.clientHeight; if (!w || titleKey === w + 'x' + h) return; titleKey = w + 'x' + h; const k = Math.min(devicePixelRatio || 1, 3); c.width = w * k; c.height = h * k; const q = c.getContext('2d'), m = w * .035; q.scale(k, k); drawFramed(q, m, m * .7, w - 2 * m, h - 2.2 * m); }
 function drawTitleBack() { backdrop(T * 18, T); }

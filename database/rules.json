@@ -1,0 +1,18 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "scores": {
+      ".read": "query.orderByChild == 's' && query.limitToLast <= 50",
+      ".indexOn": ["s"],
+      "$id": {
+        ".write": "$id.matches(/^[a-z0-9]{20}$/) && newData.exists() && (!data.exists() || (newData.child('n').val() == data.child('n').val() && newData.child('s').val() > data.child('s').val()))",
+        ".validate": "newData.hasChildren(['n', 's', 't'])",
+        "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12" },
+        "s": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000 && newData.val() % 1 == 0" },
+        "t": { ".validate": "newData.val() == now" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
