@@ -38,6 +38,7 @@ const KINDS = {
 /* ---------- Small helpers ---------- */
 const store = { get(k) { try { return localStorage.getItem('mookgpt.' + k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('mookgpt.' + k, v); } catch (e) {} } };
 const mq = matchMedia('(prefers-reduced-motion: reduce)'); let calm = mq.matches; mq.addEventListener && mq.addEventListener('change', () => { calm = mq.matches; });
+const coarse = matchMedia('(pointer: coarse)').matches;
 const pick = a => a[Math.random() * a.length | 0];
 const fmt = n => n.toLocaleString('en-US');
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -123,21 +124,21 @@ function at(x, y, f, s) { ctx.save(); ctx.translate(x, y); if (s) ctx.scale(s, s
 
 /* ---------- State ---------- */
 let state = 'boot', prev = '', T = 0, last = 0;
-let best = +store.get('best') || 0, tipped = false;
+let best = +store.get('best') || 0, tipped = false, taught = store.get('taught') === '1';
 let R = null; // the current run
 function show(id, on) { $(id).hidden = !on; }
 const text = (id, s) => { const e = $(id); if (e.textContent !== s) e.textContent = s; };
 
 function newRun() {
   return { t: 0, d: 0, v: V0, y: 0, jt: -1, dt: 0, held: false, wantJump: 0, wantDuck: false, ph: 0, obs: [], bulbs: [], parts: [], nextX: 0, lastX: 0, count: 0, chain: '', chainN: 0, nextBulb: V0 * 5, pair: null,
-    bonus: 0, facts: 0, factT: 0, dead: -1, dv: 0, glasses: null, good: false };
+    bonus: 0, facts: 0, factT: 0, dead: -1, dv: 0, glasses: null, good: false, teach: taught ? 0 : 1 };
 }
 function start() {
   if (frames > 240 && slow / frames > .4 && maxDpr > 1) { maxDpr = maxDpr > 1.5 ? 1.5 : 1; resize(); } slow = frames = 0; // older phones trade a little sharpness for smoothness
   R = newRun(); R.nextX = V0 * 2.5;
-  if (!tipped) { tipped = true; R.tip = 3; R.nextX = V0 * 4.4; R.bulbs.push({ x: V0 * 2.4, y: 62, t: 0 }); R.nextBulb = V0 * 8.5; } // first run of a visit opens with a tip and an easy bulb
+  if (!tipped) { tipped = true; R.tip = 3; R.nextX = V0 * (taught ? 4.4 : 5.6); R.bulbs.push({ x: V0 * 2.4, y: 62, t: 0 }); R.nextBulb = V0 * 8.5; } // first run of a visit opens with a tip and an easy bulb
   state = 'play'; for (const i of ['title', 'over', 'pause', 'skip', 'shade']) show(i, false); $('caption').className = ''; show('hud', true); $('fact').classList.remove('on'); text('sub', ''); text('pts', '0');
-  document.activeElement && document.activeElement.blur(); setHint(R.tip ? 'bulb' : '');
+  document.activeElement && document.activeElement.blur(); setHint(R.tip ? 'bulb' : taught ? '' : 'jump');
 }
 const score = r => Math.floor(r.d / 32) + r.bonus;
 
@@ -187,13 +188,17 @@ function step(dt) {
   const low = r.dt > 0 && r.jt < 0, x0 = -12, x1 = low ? 24 : 15, y0 = r.jt >= 0 ? r.y + 6 : 0, y1 = r.y + (low ? 52 : 100);
   for (const b of r.bulbs) { const x = b.x - r.d; if (!b.got && x > x0 - 20 && x < x1 + 20 && b.y > y0 - 20 && b.y < y1 + 34) { b.got = true; collect(b, x); } }
   r.bulbs = r.bulbs.filter(b => !b.got && b.x - r.d > -px - 60);
-  for (const o of r.obs) { const x = o.x - r.d, b = o.kind.box; if (x + b[0] < x1 && x + b[1] > x0 && b[2] < y1 && b[3] > y0) { hit(o); break; } if (!o.done && x + b[1] < x0) { o.done = true; } }
+  for (const o of r.obs) { const x = o.x - r.d, b = o.kind.box; if (x + b[0] < x1 && x + b[1] > x0 && b[2] < y1 && b[3] > y0) { hit(o); break; } if (!o.done && x + b[1] < x0) { o.done = true; lesson(o); } }
+  // first-run lessons
   if (r.tip > 0) { if ((r.tip -= dt) <= 0) setHint(''); }
+  else if (r.teach) { const o = r.obs.find(q => !q.done); if (o && r.count && r.teach < 3) setHint(o.x - r.d < r.v * 2.4 || o.kind.act === 'jump' ? o.kind.act : ''); }
   text('pts', fmt(score(r)));
 }
+function lesson() { if (!R.teach) return; if (++R.teach > 2) { R.teach = 0; taught = true; store.set('taught', '1'); setHint(''); } }
+const ARROW = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17V4M4 9.5 10 3.5l6 6"/></svg>';
 const BULB = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17.5c0-3-3.5-4-3.5-8a6.5 6.5 0 0 1 13 0c0 4-3.5 5-3.5 8zM10 21h4M10 10l2 2 2-2"/></svg>';
 let hintNow = '';
-function setHint(k) { if (k === hintNow) return; hintNow = k; show('hint', !!k); if (k) { $('hint').className = k; $('hint').innerHTML = `<b>${BULB}</b><span>Collect the lightbulbs</span>`; } }
+function setHint(k) { if (k === hintNow) return; hintNow = k; show('hint', !!k); if (k) { $('hint').className = k; $('hint').innerHTML = `<b>${k === 'bulb' ? BULB : ARROW}</b><span>${k === 'bulb' ? 'Collect the lightbulbs' : k === 'jump' ? (coarse ? 'Tap to jump' : 'Space or up arrow to jump') : (coarse ? 'Swipe down to duck' : 'Down arrow to duck')}</span>`; } }
 
 function collect(b, x) {
   const r = R; r.bonus += BULB_PTS; r.facts++; r.factT = FACT_T; const f = $('fact'); f.textContent = nextFact(); f.classList.add('on'); text('sub', `${r.facts} ${r.facts === 1 ? 'fact' : 'facts'}`); blip('bulb');
